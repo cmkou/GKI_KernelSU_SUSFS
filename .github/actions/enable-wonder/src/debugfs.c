@@ -15,6 +15,10 @@
 #include <linux/hex.h>
 #include <linux/if_ether.h>
 
+#ifndef MAC_ADDR_STR_LEN
+#define MAC_ADDR_STR_LEN 17
+#endif
+
 #include "core.h"
 #include "mac80211.h"
 #include "wondertap_internal.h"
