@@ -1,5 +1,5 @@
 name: 'Enable Google Wonder Driver'
-description: 'Injects Google Wonder mac80211 driver for Android Mosey (AirDrop) and enables cfg80211/mac80211'
+description: 'Injects AOSP Google Wonder mac80211 driver (with virtual wondertap0 fallback) for Android Mosey (AirDrop)'
 
 inputs:
   version:
@@ -21,29 +21,20 @@ runs:
           CONFIG_MAC80211_STA_HASH_MAX_SIZE=0
           CONFIG_LIBARC4=y
           CONFIG_CRYPTO_LIB_ARC4=y
+          CONFIG_AUXILIARY_BUS=y
           CONFIG_ANDROID_WONDER=y
+          CONFIG_ANDROID_WONDER_FALLBACK=y
+          CONFIG_ANDROID_WONDER_RX_FILTER_SUPPORT=y
 
     - name: Inject Wonder Driver Source
       shell: bash
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         set -euo pipefail
-        echo "Injecting Google Wonder driver into drivers/wonder..."
+        echo "Injecting AOSP Google Wonder driver into drivers/wonder..."
+        rm -rf drivers/wonder
         mkdir -p drivers/wonder
-        cp "${{ github.action_path }}/wonder.c" drivers/wonder/wonder.c
-        
-        cat << 'EOF' > drivers/wonder/Makefile
-        obj-$(CONFIG_ANDROID_WONDER) += wonder.o
-        EOF
-
-        cat << 'EOF' > drivers/wonder/Kconfig
-        config ANDROID_WONDER
-        	tristate "Google Wonder WiFi Virtual Device Driver"
-        	depends on MAC80211
-        	default y
-        	help
-        	  Virtual Soft-MAC driver for Google Mosey AirDrop support.
-        EOF
+        cp -r "${{ github.action_path }}/src/." drivers/wonder/
 
         if [ -f drivers/Kconfig ] && ! grep -q "drivers/wonder/Kconfig" drivers/Kconfig; then
           sed -i '/endmenu/i source "drivers/wonder/Kconfig"' drivers/Kconfig || echo 'source "drivers/wonder/Kconfig"' >> drivers/Kconfig
@@ -53,10 +44,7 @@ runs:
           echo 'obj-$(CONFIG_ANDROID_WONDER) += wonder/' >> drivers/Makefile
         fi
 
-        # Patch BUILD.bazel to declare module_outs for Kleaf
-        if [ -f "BUILD.bazel" ]; then
+        if [ -f BUILD.bazel ]; then
           echo "Patching BUILD.bazel for wonder/wireless module_outs..."
           python3 "${{ github.action_path }}/patch_bazel.py"
         fi
-
-        echo "Wonder driver successfully integrated into kernel tree!"
